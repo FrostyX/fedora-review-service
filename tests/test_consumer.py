@@ -1,3 +1,4 @@
+import unittest
 from unittest.mock import patch
 from munch import Munch
 from tests.base import MessageTestCase
@@ -6,6 +7,8 @@ from fedora_review_service.messages.copr import Copr
 from fedora_review_service.consumer import (
     handle_copr_message,
     handle_bugzilla_message,
+    check_unretirement,
+    drop_name_conflict_for_unretirement,
 )
 from fedora_review_service.database import create_db, Ticket, Build, Message, session, Base, engine
 
@@ -70,3 +73,52 @@ class TestConsumer(MessageTestCase):
         # TODO We are waiting for JSON support in fedora-review to implement these
         assert build.status is None
         assert build.issues is None
+
+
+class TestCheckUnretirement(unittest.TestCase):
+    def test_whiteboard_set(self):
+        assert check_unretirement(Munch(whiteboard="Unretirement")) is True
+        assert check_unretirement(Munch(whiteboard="  unretirement  ")) is True
+
+    def test_whiteboard_other(self):
+        assert check_unretirement(Munch(whiteboard="")) is False
+        assert check_unretirement(Munch(whiteboard="AutomationTriaged")) is False
+
+    def test_whiteboard_missing(self):
+        assert check_unretirement(Munch()) is False
+
+
+class TestDropNameConflictForUnretirement(unittest.TestCase):
+    def report(self):
+        return {
+            "issues": [
+                {"name": "CheckLicensInDoc", "note": "License file"},
+                {"name": "CheckNoNameConflict", "note": "Already exists"},
+            ]
+        }
+
+    def issue_names(self, report):
+        return [issue["name"] for issue in report["issues"]]
+
+    def test_dropped_for_unretirement(self):
+        report = self.report()
+        drop_name_conflict_for_unretirement(
+            report, Munch(whiteboard="Unretirement"))
+        assert self.issue_names(report) == ["CheckLicensInDoc"]
+
+    def test_kept_for_regular_review(self):
+        report = self.report()
+        drop_name_conflict_for_unretirement(report, Munch(whiteboard=""))
+        assert "CheckNoNameConflict" in self.issue_names(report)
+
+    def test_falsy_report_does_not_raise(self):
+        drop_name_conflict_for_unretirement(
+            None, Munch(whiteboard="Unretirement"))
+        drop_name_conflict_for_unretirement(
+            {}, Munch(whiteboard="Unretirement"))
+
+    def test_report_without_issues_key(self):
+        report = {"results": {}}
+        drop_name_conflict_for_unretirement(
+            report, Munch(whiteboard="Unretirement"))
+        assert report["issues"] == []

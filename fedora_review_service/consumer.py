@@ -135,6 +135,8 @@ def handle_copr_message(message):
         report = remote_report(copr.review_json_url)
         log.info("RHBZ: #%s, Report fetched %s", bug.id, bool(report))
 
+        drop_name_conflict_for_unretirement(report, bug)
+
         triaged = is_eligible_for_triaged(report)
         log.info("RHBZ: #%s, %s be marked as triaged",
                  bug.id, "will" if triaged else "will not")
@@ -324,6 +326,29 @@ def is_rhbz_ticket_open(bug):
         if flag["status"] == "+":
             return False
     return True
+
+
+def check_unretirement(bug):
+    """
+    Package review is marked as "Unretirement"
+    """
+    whiteboard = getattr(bug, "whiteboard", "") or ""
+    return whiteboard.strip().lower() == "unretirement"
+
+
+def drop_name_conflict_for_unretirement(report, bug):
+    """
+    Drop CheckNoNameConflict when it is marked
+    as Unretirement
+    """
+    if not report or not check_unretirement(bug):
+        return
+
+    issues = report.get("issues", [])
+    report["issues"] = [
+        issue for issue in issues
+        if issue.get("name") != "CheckNoNameConflict"
+    ]
 
 
 def is_eligible_for_triaged(report):
