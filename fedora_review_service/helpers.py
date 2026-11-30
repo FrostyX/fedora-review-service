@@ -1,13 +1,13 @@
 import os
 import re
 import logging
-import tempfile
 import difflib
 import requests
 from requests.adapters import HTTPAdapter
-from specfile import Specfile
-from specfile.exceptions import RPMException
 from munch import Munch
+from norpm.specfile import specfile_expand, ParserHooks
+from norpm.macrofile import system_macro_registry
+from norpm.exceptions import NorpmError
 from fedora_review_service.config import config
 
 
@@ -105,28 +105,33 @@ def diff(text1, text2, name1=None, name2=None):
 
 def remote_spec(url):
     """
-    Return an instance of
-    https://github.com/packit/specfile
+    Return dictionary with parsed spec tags, or None on failure.
+    https://github.com/praiskup/norpm
     """
     response = requests.get(url)
     if response.status_code != 200:
         return None
 
-    # https://github.com/packit/specfile/issues/206
-    # from io import StringIO
-    # fp = StringIO()
-    # with tempfile.NamedTemporaryFile(suffix=".spec", mode="w") as fp:
+    registry = system_macro_registry()
 
-    with tempfile.NamedTemporaryFile(suffix=".spec", mode="w", delete=False) as fp:
-        fp.write(response.text)
+    class _TagHooks(ParserHooks):
+        """
+        I am convinced this should live inside the `norpm` internals, so
+        defining it nested within this function, so that it is treated as much
+        as an implementation detail as possible.
+        """
+        def __init__(self):
+            self.tags = {}
 
+        def tag_found(self, name, value, _tag_raw):
+            self.tags[name.lower()] = value
+
+    hooks = _TagHooks()
     try:
-        specfile = Specfile(fp.name)
-    except RPMException:
+        specfile_expand(response.text, registry, hooks)
+    except NorpmError:
         return None
-
-    os.remove(fp.name)
-    return specfile
+    return hooks.tags
 
 
 def remote_report(url):
