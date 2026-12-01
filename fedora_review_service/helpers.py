@@ -103,6 +103,14 @@ def diff(text1, text2, name1=None, name2=None):
     return "".join(result)
 
 
+def contains_macros(value):
+    """
+    Return `True` if this value taken from an RPM specfile contains
+    unevaluated macros.
+    """
+    return "%{" in value or "%(" in value
+
+
 def remote_spec(url):
     """
     Return dictionary with parsed spec tags, or None on failure.

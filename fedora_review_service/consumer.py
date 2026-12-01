@@ -13,6 +13,7 @@ from fedora_review_service.helpers import (
     remote_report,
     check_available,
     is_valid_summary,
+    contains_macros,
 )
 from fedora_review_service.logic.copr import (
     submit_to_copr,
@@ -125,10 +126,7 @@ def handle_copr_message(message):
         upload_bugzilla_patch(copr.rhbz_number, copr.ownername, copr.projectname)
         log.info("RHBZ: #%s, patch uploaded", bug.id)
 
-        spec = remote_spec(copr.spec_url)
-        url = None
-        if not bug.url and spec and spec.get("url"):
-            url = spec["url"]
+        url = parse_url(bug, copr.spec_url)
         log.info("RHBZ: #%s, URL: %s", bug.id, url)
 
         report = remote_report(copr.review_json_url)
@@ -361,6 +359,23 @@ def is_eligible_for_triaged(report):
     if len(report["issues"]) == 0:
         return True
     return False
+
+
+def parse_url(bug, spec_url):
+    if bug.url:
+        return None
+
+    spec = remote_spec(spec_url)
+    if not spec:
+        return None
+
+    url = spec.get("url")
+    if not url:
+        return None
+
+    if contains_macros(url):
+        return None
+    return url
 
 
 if __name__ == "__main__":

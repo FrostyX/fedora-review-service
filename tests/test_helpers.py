@@ -3,6 +3,7 @@ from fedora_review_service.helpers import (
     diff,
     find_fas_username,
     is_valid_summary,
+    contains_macros,
 )
 from tests.base import MessageTestCase
 
@@ -55,6 +56,14 @@ class TestHelpers(MessageTestCase):
         # username. But feel free to fix this.
         comment = text.format("Fedora Account System Username:")
         assert find_fas_username(comment) == "And"
+
+    def test_contains_macros(self):
+        assert not contains_macros("https://github.com/foo/bar")
+        assert not contains_macros("foo")
+        assert not contains_macros("100%")
+        assert contains_macros("%{url}/%{name}/archive/v%{version}.tar.gz")
+        assert contains_macros("https://example.com/%{name}")
+        assert contains_macros("%(echo pwned)")
 
     def test_is_valid_summary(self):
         assert is_valid_summary(
